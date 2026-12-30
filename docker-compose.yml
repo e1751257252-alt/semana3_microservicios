@@ -1,0 +1,88 @@
+services:
+
+  rooms-db:
+    image: postgres:16-alpine
+    container_name: rooms-db
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_DB=roomsdb
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - TZ=America/Guayaquil
+    volumes:
+      - rooms-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d roomsdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  reservations-db:
+    image: postgres:16-alpine
+    container_name: reservations-db
+    ports:
+      - "5434:5432"
+    environment:
+      - POSTGRES_DB=reservationsdb
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - TZ=America/Guayaquil
+    volumes:
+      - reservations-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d reservationsdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  svc-rooms:
+    build: ./svc-rooms
+    container_name: svc-rooms
+    ports:
+      - "8081:8081"
+    environment:
+      - DB_HOST=rooms-db
+      - DB_PORT=5432
+      - DB_NAME=roomsdb
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - TZ=America/Guayaquil
+    depends_on:
+      rooms-db:
+        condition: service_healthy
+
+  # no depende de svc-rooms: debe seguir funcionando aunque ese servicio se detenga
+  svc-reservations:
+    build: ./svc-reservations
+    container_name: svc-reservations
+    ports:
+      - "8082:8082"
+    environment:
+      - DB_HOST=reservations-db
+      - DB_PORT=5432
+      - DB_NAME=reservationsdb
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - ROOMS_SERVICE_URL=http://svc-rooms:8081
+      - TZ=America/Guayaquil
+    depends_on:
+      reservations-db:
+        condition: service_healthy
+
+  nginx-gateway:
+    image: nginx:alpine
+    container_name: nginx-gateway
+    ports:
+      - "80:80"
+    environment:
+      - TZ=America/Guayaquil
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - svc-rooms
+      - svc-reservations
+
+volumes:
+  rooms-data:
+  reservations-data:
