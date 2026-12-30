@@ -1,0 +1,78 @@
+@gateway = http://localhost
+
+### ---------- SVC-ROOMS ----------
+### 01 - Registrar habitacion SINGLE
+POST {{gateway}}/api/v1/rooms
+Content-Type: application/json
+
+{ "roomNumber": "101", "type": "SINGLE", "pricePerNight": 45.00, "totalCapacity": 5, "availableRooms": 5, "floor": 1 }
+
+### 01 - Registrar habitacion DOUBLE
+POST {{gateway}}/api/v1/rooms
+Content-Type: application/json
+
+{ "roomNumber": "102", "type": "DOUBLE", "pricePerNight": 85.00, "totalCapacity": 3, "availableRooms": 3, "floor": 1 }
+
+### 01 - Registrar habitacion SUITE (sin disponibilidad)
+POST {{gateway}}/api/v1/rooms
+Content-Type: application/json
+
+{ "roomNumber": "201", "type": "SUITE", "pricePerNight": 150.00, "totalCapacity": 2, "availableRooms": 0, "floor": 2 }
+
+### Listar
+GET {{gateway}}/api/v1/rooms
+
+### Obtener por id
+GET {{gateway}}/api/v1/rooms/2
+
+### Consultar disponibilidad
+GET {{gateway}}/api/v1/rooms/1/availability
+
+### Actualizar disponibilidad
+PATCH {{gateway}}/api/v1/rooms/1/availability
+Content-Type: application/json
+
+{ "availableRooms": 4 }
+
+### ---------- SVC-RESERVATIONS ----------
+### 02 - Crear reserva valida
+POST {{gateway}}/api/v1/reservations
+Content-Type: application/json
+
+{ "roomId": 2, "guestName": "Maria Torres", "guestEmail": "maria.torres@email.com", "checkInDate": "2027-07-01", "checkOutDate": "2027-07-05" }
+
+### 03 - Sin disponibilidad (422)
+POST {{gateway}}/api/v1/reservations
+Content-Type: application/json
+
+{ "roomId": 3, "guestName": "Luis Vega", "guestEmail": "luis.vega@email.com", "checkInDate": "2027-07-01", "checkOutDate": "2027-07-05" }
+
+### 04 - Reserva duplicada (422): repetir la peticion 02
+POST {{gateway}}/api/v1/reservations
+Content-Type: application/json
+
+{ "roomId": 2, "guestName": "Maria Torres", "guestEmail": "maria.torres@email.com", "checkInDate": "2027-07-01", "checkOutDate": "2027-07-05" }
+
+### 05 - Consultar por id
+GET {{gateway}}/api/v1/reservations/1
+
+### Reservas de un huesped
+GET {{gateway}}/api/v1/reservations/guest/maria.torres@email.com
+
+### 06 - Checkout (la segunda vez responde 422: prueba 07)
+PATCH {{gateway}}/api/v1/reservations/1/checkout
+
+### ---------- RESILIENCIA ----------
+### 08 - Antes: docker compose stop svc-rooms  (503)
+POST {{gateway}}/api/v1/reservations
+Content-Type: application/json
+
+{ "roomId": 2, "guestName": "Carlos Ruiz", "guestEmail": "carlos.ruiz@email.com", "checkInDate": "2027-07-01", "checkOutDate": "2027-07-05" }
+
+### 09 - Consultar con svc-rooms caido (200 con mensaje de respaldo)
+GET {{gateway}}/api/v1/reservations/1
+
+### 10 - Antes: docker compose start svc-rooms y esperar unos 20 s; repetir la peticion 08 (201)
+
+### Estado del circuito (directo al servicio)
+GET http://localhost:8082/actuator/circuitbreakers
